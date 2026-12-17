@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://karlo4321.github.io/sheetcompare/sitemap.xml

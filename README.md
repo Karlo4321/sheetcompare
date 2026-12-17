@@ -1,11 +1,17 @@
 # SheetCompare
 
-Compare two CSV exports locally in your browser. Open index.html and choose **Try sample prices** to preview a change report.
+[Compare files](https://karlo4321.github.io/sheetcompare/) · [Try fictional prices](https://karlo4321.github.io/sheetcompare/#demo)
 
-1. Select the earlier and latest UTF-8 CSV files (up to 5 MB each).
-2. Pick a column with a unique, nonempty ID in each file.
-3. Compare the rows and export the changes.
+Check a supplier price list, inventory export or customer roster against an earlier copy. The browser does the work locally. No account, analytics scripts, external libraries or server-side processing.
 
-Both files need the same column names. Column order and row order can differ. The tool trims spaces around IDs, compares other values as text, and shows up to 300 differences on screen. The CSV export includes all differences. New and removed rows are shown as arrays in the earlier file's column order.
+1. Open index.html in a current desktop browser. Choose or drop the earlier and latest files. You can mix CSV and XLSX.
+2. Confirm a unique, stable key such as SKU. Both tables must have the same header names, in any order.
+3. Compare, filter the results and download all differences as CSV or Excel. A changed record can have multiple edited fields.
 
-There is no backend. Input files are processed on your device.
+## Limits
+
+Use one header row. UTF-8 CSV accepts commas or semicolons. XLSX uses the first visible worksheet and stored values, including cached formula results. It ignores styling and number formats. Dates may appear as serial numbers. For formatted identifiers and dates, use CSV exports. Password-protected and legacy XLS files are unsupported.
+
+Maximum 5 MB per file, 50,000 data rows, 512 columns and 50,000 report lines. The Excel reader limits expanded components to 24 MB and 1.5 million cells. Excel reports use text cells. If a cell exceeds the Excel size limit, export CSV. CSV export prefixes formula-like text with an apostrophe.
+
+The included demo has one new product, one discontinued product and two products with changes across three fields. Use fictional data in public issue reports.
