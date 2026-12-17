@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SheetCompare · Compare two CSV files locally</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1020px;padding:3vw 5vw 70px;background:#f6f7f2;color:#123831;font:16px/1.5 system-ui}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{font-weight:750;border-bottom:1px solid #cedad1;padding-bottom:22px}i{font-style:normal;background:#124c40;color:#bef988;padding:6px 9px;border-radius:9px;margin-right:8px}small{font-size:14px;color:#49645f;font-weight:450}h1{font-size:clamp(35px,5.4vw,60px);letter-spacing:-.055em;line-height:1.04;margin:54px 0 16px}p{color:#48635e;margin:0 0 26px}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin-bottom:20px}label{background:white;border:1px solid #c9d8cd;border-radius:16px;padding:22px;font-weight:650}input{display:block;width:100%;margin-top:24px;color:#45635e}button,select,input::file-selector-button{font:inherit;border:1px solid #c1d1c7;border-radius:9px;background:white;padding:10px 15px;color:#174e43;cursor:pointer}input::file-selector-button{margin-right:12px}button:hover,input::file-selector-button:hover{background:#e2f4d8}button.primary{background:#124c40;color:white}button:disabled{opacity:.5;cursor:default}select{max-width:100%}#msg{margin:18px 0;color:#93421c}.scroll{overflow:auto;max-height:430px}table{width:100%;border-collapse:collapse;background:white;text-align:left}td,th{padding:12px;border-bottom:1px solid #e3ebe5;white-space:pre-wrap;overflow-wrap:anywhere;min-width:100px}th{position:sticky;top:0;background:#e6eee6}td:first-child{font-weight:650}.Added{color:#107444}.Removed{color:#a03928}.Changed{color:#875513}h2{font-size:19px}footer{margin-top:34px;border-top:1px solid #cedad1;padding-top:18px}
+</style>
+<header><span><i>⇄</i> SheetCompare</span><small>Private by design · Runs in your browser</small></header>
+<h1>What changed in your CSV?</h1>
+<p>Match rows by a unique ID to see new, removed and edited records. Your files stay on this device.</p>
+<div class="pair"><label>01 &nbsp; Earlier file<input type="file" id="a" accept=".csv,text/csv"></label><label>02 &nbsp; Latest file<input type="file" id="b" accept=".csv,text/csv"></label></div>
+<div class="bar"><button id="sample">Try sample prices</button><select aria-label="Match rows by" id="key" disabled><option>Choose a shared ID column</option></select><button class="primary" id="go" disabled>Compare files →</button></div>
+<div id="msg" role="status"></div>
+<section id="results" hidden><div class="bar"><h2 id="stats"></h2><button id="save">Export changes ↓</button></div><p id="note"></p><div class="scroll"><table><thead><tr><th>Status<th>ID<th>Field<th>Before<th>After</tr></thead><tbody id="body"></tbody></table></div></section>
+<footer><small>UTF-8 CSV · Comma or semicolon · Up to 5 MB per file. Use matching column names in both files. Values are compared as text, so 10 and 10.00 differ. For Excel files, save each sheet as CSV first.</small></footer>
+<script>
+function parse(s){
+ s=s.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
+ const head=s.split('\n')[0].replace(/"(?:[^"]|"")*"/g,''), sep=head.split(';').length>head.split(',').length?';':','
+ let rows=[],r=[],v='',q=false,closed=false
+ for(let i=0;i<=s.length;i++){
+  const ch=s[i]??'\n'
+  if(q){if(ch!=='"')v+=ch;else if(s[i+1]==='"'){v+='"';i++}else{q=false;closed=true}}
+  else if(ch===sep||ch==='\n'){
+   r.push(v);v='';closed=false
+   if(ch==='\n'){if(r.length>1||r[0]!=='')rows.push(r);r=[]}
+  }else if(ch==='"'&&!v&&!closed)q=true
+  else if(closed||ch==='"')throw Error('Check the quotation marks in your CSV.')
+  else v+=ch
+ }
+ if(q)throw Error('An opening quote has no closing quote.')
+ const h=(rows.shift()||[]).map(x=>x.trim())
+ if(!h.length||h.includes('')||new Set(h).size!==h.length)throw Error('Use a header row with unique, nonempty names.')
+ if(rows.some(x=>x.length!==h.length))throw Error('Some rows have a different column count from the header.')
+ return {h,rows}
+}
+function compare(left,right,key){
+ function index(f){
+  const m=new Map(),k=f.h.indexOf(key)
+  for(const r of f.rows){const id=r[k].trim();if(!id||m.has(id))throw Error('Missing or repeated ID. Choose another column.');m.set(id,r)}
+  return m
+ }
+ const a=index(left),b=index(right),out=[],counts={Added:0,Removed:0,Changed:0}
+ const fields=left.h.map((x,i)=>[x,i,right.h.indexOf(x)]).filter(x=>x[0]!==key)
+ for(const id of new Set([...a.keys(),...b.keys()])){
+  const l=a.get(id),r=b.get(id),status=!l?'Added':!r?'Removed':'Changed'
+  if(!l||!r){counts[status]++;out.push([status,id,'Entire row',l?JSON.stringify(l):'',r?JSON.stringify(left.h.map(x=>r[right.h.indexOf(x)])):'']);continue}
+  let changed=false
+  for(const [name,i,j] of fields)if(l[i]!==r[j]){changed=true;out.push([status,id,name,l[i],r[j]])}
+  if(changed)counts.Changed++
+ }
+ return {counts,out}
+}
+function quote(x){return '"'+(/^[\s]*[=+@-]/.test(x)?"'":'')+x.replaceAll('"','""')+'"'}
+</script>
+<script>
+const $=id=>document.getElementById(id)
+let left,right,changes,version=0
+function reset(){$('results').hidden=true;$('msg').textContent=''}
+async function loadFiles(sample=false){
+ const n=++version
+ reset();$('key').disabled=$('go').disabled=true;$('key').replaceChildren(new Option('Choose a shared ID column',''))
+ try{
+ let texts
+ if(sample){
+ $('a').value=$('b').value=''
+ texts=['SKU,Item,Price\nA1,Lamp,35\nB2,Desk,150\nC3,Rug,60','SKU,Item,Price\nB2,Desk,135\nC3,Rug,60\nD4,Chair,55']
+ }else{
+ const files=[$('a').files[0],$('b').files[0]]
+ if(!files.every(Boolean))return
+ if(files.some(f=>f.size>5000000||!f.name.toLowerCase().endsWith('.csv')))throw Error('Choose two CSV files up to 5 MB each.')
+ texts=await Promise.all(files.map(f=>f.text()))
+ if(n!==version)return
+ }
+ left=parse(texts[0]);right=parse(texts[1])
+ if(left.h.length!==right.h.length||left.h.some(x=>!right.h.includes(x)))throw Error('Column names must match. Column order can differ.')
+ for(const x of left.h)$('key').add(new Option('Match by '+x,x))
+ $('key').disabled=$('go').disabled=false
+ $('key').selectedIndex=1
+ if(sample)show(true)
+ }catch(e){if(n===version)$('msg').textContent=e.message}
+}
+function show(sample=false){
+ reset()
+ try{
+ if(!$('key').value)throw Error('Choose an ID column.')
+ const {counts,out}=compare(left,right,$('key').value)
+ changes=out
+ $('stats').textContent=(sample?'Sample · ':'')+Object.entries(counts).map(([k,v])=>v+' '+k.toLowerCase()).join(' · ')
+ $('note').textContent=(out.length>300?'First 300 changes shown. Export for all. ':'')+'Full row order — '+left.h.join(', ')
+ $('body').replaceChildren()
+ for(const row of out.slice(0,300)){
+ const tr=$('body').insertRow()
+ row.forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(!i)td.className=v})
+ }
+ $('save').disabled=!out.length;$('results').hidden=false
+ }catch(e){$('msg').textContent=e.message}
+}
+$('a').onchange=$('b').onchange=()=>loadFiles()
+$('key').onchange=reset
+$('go').onclick=()=>show()
+$('sample').onclick=()=>loadFiles(true)
+$('save').onclick=()=>{
+ const csv=[['Status','ID','Field','Before','After'],...changes].map(r=>r.map(quote).join(',')).join('\r\n')
+ const link=document.createElement('a');link.download='changes.csv';link.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+</script></html>
